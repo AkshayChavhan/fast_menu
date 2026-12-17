@@ -1,11 +1,16 @@
 import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs/config";
 import { OPTIMIZED_IMAGE_HOSTS } from "./src/lib/image-hosts";
+import { oldHostRedirects } from "./src/lib/old-hosts";
 
 const nextConfig: NextConfig = {
   images: {
     // One list, shared with the menu: see src/lib/image-hosts.ts.
     remotePatterns: OPTIMIZED_IMAGE_HOSTS.map((p) => ({ ...p })),
+  },
+  // The old free addresses forward to NEXT_PUBLIC_SITE_URL: see src/lib/old-hosts.ts.
+  async redirects() {
+    return oldHostRedirects(process.env.NEXT_PUBLIC_SITE_URL);
   },
 };
 
