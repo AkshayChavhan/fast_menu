@@ -342,10 +342,11 @@ can only read rows belonging to a **published** restaurant.
 
 ## Deploy
 
-Deploy to [Vercel](https://vercel.com): import the repo, add the four
-environment variables above (set `NEXT_PUBLIC_SITE_URL` to your production URL),
-and ship. Point your Supabase Auth **Site URL** / redirect URLs at the deployed
-domain.
+Fast Menu runs at **https://menu.makemeonline.in** on Netlify's free plan. Add
+the four environment variables above (set `NEXT_PUBLIC_SITE_URL` to
+`https://menu.makemeonline.in`) and point your Supabase Auth **Site URL** /
+redirect URLs at it. The old netlify.app and vercel.app addresses then forward to
+it. Step by step: [docs/SETUP.md](docs/SETUP.md#going-to-production-netlify).
 
 Optional extras, all off until their env is set (see `.env.example`):
 

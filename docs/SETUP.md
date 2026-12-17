@@ -276,13 +276,24 @@ login page.
 
 ---
 
-## Going to production (Vercel)
+## Going to production (Netlify)
 
-1. Push your repo to GitHub (already done for this project).
-2. Import it at **https://vercel.com/new**.
-3. Add the same four environment variables in Vercel's project settings, but set
-   `NEXT_PUBLIC_SITE_URL` to your real deployed URL (e.g.
-   `https://fast-menu.vercel.app`).
-4. In Supabase → **Authentication** → **URL Configuration**, set the **Site URL**
-   and add your deployed domain to **Redirect URLs**.
+Fast Menu runs at **https://menu.makemeonline.in**, on Netlify's free plan (it allows paid products;
+Vercel's free Hobby plan does not).
+
+1. The Netlify site `fastmenu-app` builds this repo. Under **Domain management**, add
+   `menu.makemeonline.in`. At the domain's DNS host, add a CNAME record `menu` →
+   `fastmenu-app.netlify.app`; Netlify then issues the HTTPS certificate.
+2. Add the environment variables in Netlify's site settings, with
+   `NEXT_PUBLIC_SITE_URL=https://menu.makemeonline.in`, `HOSTING_PROVIDER=netlify`,
+   `HOSTING_PLAN=free` and `NEXT_PUBLIC_DEPLOY_ENV=production`.
+3. In Supabase → **Authentication** → **URL Configuration**, set the **Site URL** to
+   `https://menu.makemeonline.in` and add `https://menu.makemeonline.in/**` to **Redirect URLs**.
+4. If Razorpay is set up, point its webhook at
+   `https://menu.makemeonline.in/api/payments/razorpay/webhook`.
 5. Deploy.
+
+Once `NEXT_PUBLIC_SITE_URL` is set, the old addresses (`fastmenu-app.netlify.app` and
+`fast-menu-zeta.vercel.app`) forward their pages to it, keeping the path (`src/lib/old-hosts.ts`).
+For the Vercel address, set the same `NEXT_PUBLIC_SITE_URL` in the Vercel project and redeploy; it
+then serves only forwards, which keeps the QR codes in the promo video working.
