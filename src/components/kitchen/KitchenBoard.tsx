@@ -1,17 +1,41 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChefHat, Flame, Loader2, Printer } from "lucide-react";
+import { Check, ChefHat, Flame, Loader2, Printer, Timer } from "lucide-react";
 
-import { setItemStatus, setOrderStatus } from "@/app/kitchen/actions";
+import { setItemPrepTime, setItemStatus, setOrderStatus } from "@/app/kitchen/actions";
 import type { Ticket } from "@/app/kitchen/data";
 import { useRealtimeRefresh } from "@/lib/realtime";
 import { clockTime, timeAgo } from "@/lib/time";
+import {
+  PREP_MAX,
+  PREP_MIN,
+  PREP_PRESETS_MIN,
+  isValidPrepMinutes,
+  minutesLeft,
+  prepStatus,
+  ticketEta,
+} from "@/lib/prep-time";
 import { cn } from "@/lib/utils";
-import type { KdsStatus } from "@/types/db";
+import type { KdsStatus, OrderItem } from "@/types/db";
 
 const POLL_MS = 10000;
+// How often the "n min left" labels are recomputed.
+const CLOCK_MS = 15000;
+
+// The browser's clock, ticking. Null until mounted, so the server render and
+// the first client render agree.
+function useNow(): number | null {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const id = window.setInterval(tick, CLOCK_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
 
 type NextState = "preparing" | "ready" | "served";
 
@@ -44,6 +68,8 @@ export function KitchenBoard({ restaurantId, tickets, timezone }: { restaurantId
   const [pending, startTransition] = useTransition();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [timing, setTiming] = useState<string | null>(null);
+  const now = useNow();
 
   useRealtimeRefresh(restaurantId, ["orders", "order_items"], POLL_MS);
 
@@ -112,6 +138,8 @@ export function KitchenBoard({ restaurantId, tickets, timezone }: { restaurantId
           const ticketBusy = busy === t.id && pending;
           const allQueued = t.items.every((i) => (i.kds_status ?? "queued") === "queued");
           const age = t.approved_at ? timeAgo(t.approved_at) : "";
+          const eta = ticketEta(t.items);
+          const etaLeft = eta && now !== null ? minutesLeft(eta, now) : null;
           return (
             <article
               key={t.id}
@@ -130,6 +158,18 @@ export function KitchenBoard({ restaurantId, tickets, timezone }: { restaurantId
                     {t.source === "waiter" ? " · staff" : ""}
                     {t.last_edited_at ? <span className="font-semibold text-amber-300"> · edited</span> : null}
                   </p>
+                  {eta ? (
+                    <p
+                      className={cn(
+                        "mt-1 inline-flex items-center gap-1 text-sm font-bold",
+                        etaLeft !== null && etaLeft <= 0 ? "text-red-400" : "text-amber-200",
+                      )}
+                    >
+                      <Timer className="h-3.5 w-3.5" aria-hidden />
+                      Ready by {clockTime(eta, timezone)}
+                      {etaLeft !== null ? (etaLeft > 0 ? ` · ${etaLeft} min` : " · late") : ""}
+                    </p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -172,6 +212,19 @@ export function KitchenBoard({ restaurantId, tickets, timezone }: { restaurantId
                           {itemBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden /> : STATE_LABEL[state]}
                         </span>
                       </button>
+                      {state === "queued" || state === "preparing" ? (
+                        <PrepTimeControl
+                          item={i}
+                          now={now}
+                          open={timing === i.id}
+                          pending={pending}
+                          onToggle={() => setTiming(timing === i.id ? null : i.id)}
+                          onSet={(minutes) => {
+                            setTiming(null);
+                            run(i.id, () => setItemPrepTime({ itemId: i.id, minutes, code: t.code }));
+                          }}
+                        />
+                      ) : null}
                     </li>
                   );
                 })}
@@ -220,5 +273,119 @@ export function KitchenBoard({ restaurantId, tickets, timezone }: { restaurantId
         })}
       </div>
     </>
+  );
+}
+
+// Under a line: what the chef has said it will take, and the way to change it.
+// Closed it is one small button ("Add time", or "12 min · 8 left"); open it is
+// the usual choices plus a box for any other number of minutes.
+function PrepTimeControl({
+  item,
+  now,
+  open,
+  pending,
+  onToggle,
+  onSet,
+}: {
+  item: OrderItem;
+  now: number | null;
+  open: boolean;
+  pending: boolean;
+  onToggle: () => void;
+  onSet: (minutes: number | null) => void;
+}) {
+  const [custom, setCustom] = useState("");
+  const status =
+    item.prep_minutes !== null && item.eta_at !== null
+      ? prepStatus(item.prep_minutes, item.eta_at, now)
+      : null;
+  const customN = Number(custom);
+  const customOk = custom.trim() !== "" && isValidPrepMinutes(customN);
+
+  return (
+    <div className="kds-no-print px-4 pb-3 pl-[4.25rem]">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-label={status ? `Time for ${item.name}: ${status.label}. Change it` : `Add a time for ${item.name}`}
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ring-1 transition",
+          status
+            ? status.late
+              ? "bg-red-950/60 text-red-200 ring-red-700"
+              : "bg-amber-950/50 text-amber-100 ring-amber-700"
+            : "bg-neutral-800 text-neutral-300 ring-neutral-700 hover:bg-neutral-700",
+        )}
+      >
+        <Timer className="h-3.5 w-3.5" aria-hidden />
+        {status ? status.label : "Add time"}
+      </button>
+
+      {open ? (
+        <div className="mt-2 space-y-2 rounded-xl bg-neutral-800/70 p-3 ring-1 ring-neutral-700">
+          <p className="text-xs font-semibold text-neutral-300">Ready in how many minutes?</p>
+          <div className="flex flex-wrap gap-2">
+            {PREP_PRESETS_MIN.map((m) => (
+              <button
+                key={m}
+                type="button"
+                disabled={pending}
+                onClick={() => onSet(m)}
+                className={cn(
+                  "rounded-lg px-3 py-2 text-sm font-bold ring-1 transition disabled:opacity-60",
+                  item.prep_minutes === m
+                    ? "bg-amber-600 text-white ring-amber-500"
+                    : "bg-neutral-900 text-neutral-100 ring-neutral-600 hover:bg-neutral-700",
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (customOk) {
+                onSet(customN);
+                setCustom("");
+              }
+            }}
+          >
+            <input
+              type="number"
+              inputMode="numeric"
+              min={PREP_MIN}
+              max={PREP_MAX}
+              step={1}
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="Other"
+              aria-label="Other number of minutes"
+              className="w-24 rounded-lg border border-neutral-600 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 outline-none focus:border-amber-500"
+            />
+            <span className="text-xs text-neutral-400">min</span>
+            <button
+              type="submit"
+              disabled={pending || !customOk}
+              className="rounded-lg bg-amber-600 px-3 py-2 text-sm font-bold text-white hover:bg-amber-500 disabled:opacity-50"
+            >
+              Set
+            </button>
+            {item.prep_minutes !== null ? (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => onSet(null)}
+                className="ml-auto rounded-lg px-3 py-2 text-xs font-semibold text-neutral-300 hover:bg-neutral-700 disabled:opacity-60"
+              >
+                Clear
+              </button>
+            ) : null}
+          </form>
+        </div>
+      ) : null}
+    </div>
   );
 }

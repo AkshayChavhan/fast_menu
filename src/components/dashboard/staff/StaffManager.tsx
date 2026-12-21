@@ -4,9 +4,13 @@ import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   Camera,
+  Check,
+  Circle,
   KeyRound,
   Loader2,
   Plus,
+  Power,
+  PowerOff,
   RefreshCw,
   Trash2,
   UserRound,
@@ -20,10 +24,16 @@ import {
   setStaffAvatar,
 } from "@/app/dashboard/staff/actions";
 import { canManageRole, ROLE_LABELS } from "@/lib/permissions";
+import {
+  EMAIL_MESSAGE,
+  PASSWORD_RULES,
+  generateStrongPassword,
+  isStrongPassword,
+  isValidEmail,
+} from "@/lib/credentials";
 import { STAFF_ROLES, type MemberRole, type RestaurantStaff, type StaffRole } from "@/types/db";
 import { cn } from "@/lib/utils";
 import { Modal } from "@/components/dashboard/Modal";
-import { Switch } from "@/components/dashboard/Switch";
 import { ImageUpload, discardImage } from "@/components/dashboard/ImageUpload";
 import { StaffAvatar } from "@/components/dashboard/staff/StaffAvatar";
 
@@ -33,16 +43,6 @@ const ROLE_BLURB: Record<StaffRole, string> = {
   waiter: "The waiter app: scan, approve, take and edit orders.",
   kitchen: "The kitchen ticket screen.",
 };
-
-// Unambiguous characters only, so a password read out loud at the counter
-// survives the trip.
-const PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-function generatePassword(length = 10): string {
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (n) => PASSWORD_ALPHABET[n % PASSWORD_ALPHABET.length]).join("");
-}
 
 export function StaffManager({
   restaurantId,
@@ -59,7 +59,8 @@ export function StaffManager({
   const [error, setError] = useState<string | null>(null);
 
   const [adding, setAdding] = useState(false);
-  const [resetting, setResetting] = useState<RestaurantStaff | null>(null);
+  // activate: the dialog also switches the account on (the only way to).
+  const [resetting, setResetting] = useState<{ member: RestaurantStaff; activate: boolean } | null>(null);
   const [photoFor, setPhotoFor] = useState<RestaurantStaff | null>(null);
 
   const allowedRoles = STAFF_ROLES.filter((r) => canManageRole(actorRole, r));
@@ -75,9 +76,9 @@ export function StaffManager({
     });
   }
 
-  const toggleActive = (member: RestaurantStaff, next: boolean) =>
+  const deactivate = (member: RestaurantStaff) =>
     run(member.id, () =>
-      setStaffActive({ restaurantId, staffId: member.id, isActive: next }),
+      setStaffActive({ restaurantId, staffId: member.id, isActive: false }),
     );
 
   const remove = (member: RestaurantStaff) => {
@@ -166,14 +167,27 @@ export function StaffManager({
                       {busy ? (
                         <Loader2 className="h-4 w-4 animate-spin text-neutral-400" aria-hidden />
                       ) : null}
-                      <Switch
-                        size="sm"
-                        tone="green"
-                        checked={member.is_active}
-                        disabled={busy}
-                        onChange={(next) => toggleActive(member, next)}
-                        label={`${member.is_active ? "Deactivate" : "Activate"} ${member.display_name ?? member.email ?? "account"}`}
-                      />
+                      {member.is_active ? (
+                        <button
+                          type="button"
+                          onClick={() => deactivate(member)}
+                          disabled={busy}
+                          aria-label={`Deactivate ${member.display_name ?? member.email ?? "account"}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                        >
+                          <PowerOff className="h-3.5 w-3.5" aria-hidden /> Deactivate
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setResetting({ member, activate: true })}
+                          disabled={busy}
+                          aria-label={`Activate ${member.display_name ?? member.email ?? "account"}`}
+                          className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                        >
+                          <Power className="h-3.5 w-3.5" aria-hidden /> Activate
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setPhotoFor(member)}
@@ -184,7 +198,7 @@ export function StaffManager({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setResetting(member)}
+                        onClick={() => setResetting({ member, activate: false })}
                         disabled={busy}
                         className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-xs font-medium text-neutral-600 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
                       >
@@ -218,7 +232,8 @@ export function StaffManager({
       />
 
       <ResetPasswordModal
-        member={resetting}
+        member={resetting?.member ?? null}
+        activate={resetting?.activate ?? false}
         onClose={() => setResetting(null)}
         restaurantId={restaurantId}
       />
@@ -258,7 +273,9 @@ function AddStaffModal({
   const [pending, startTransition] = useTransition();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
-  const [password, setPassword] = useState(() => generatePassword());
+  // Empty by default: no password means the account is created deactivated.
+  const [password, setPassword] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
   const [role, setRole] = useState<StaffRole>(roles.includes("waiter") ? "waiter" : roles[0]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -266,7 +283,8 @@ function AddStaffModal({
   function reset() {
     setDisplayName("");
     setEmail("");
-    setPassword(generatePassword());
+    setEmailTouched(false);
+    setPassword("");
     setRole(roles.includes("waiter") ? "waiter" : roles[0]);
     setAvatarUrl(null);
     setError(null);
@@ -280,8 +298,20 @@ function AddStaffModal({
     onClose();
   }
 
+  const emailInvalid = !isValidEmail(email);
+  const passwordInvalid = password !== "" && !isStrongPassword(password);
+
   function submit(e: FormEvent) {
     e.preventDefault();
+    setEmailTouched(true);
+    if (emailInvalid) {
+      setError(EMAIL_MESSAGE);
+      return;
+    }
+    if (passwordInvalid) {
+      setError("Choose a stronger password, or leave it empty to create the account deactivated.");
+      return;
+    }
     setError(null);
     startTransition(async () => {
       const res = await createStaff({
@@ -327,7 +357,7 @@ function AddStaffModal({
         </>
       }
     >
-      <form id="add-staff-form" onSubmit={submit} className="space-y-4">
+      <form id="add-staff-form" onSubmit={submit} noValidate className="space-y-4">
         <div>
           <p className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">
             Photo <span className="font-normal text-neutral-400">(optional)</span>
@@ -377,11 +407,22 @@ function AddStaffModal({
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            onBlur={() => setEmailTouched(true)}
             required
             autoComplete="off"
-            className={inputClass}
+            aria-invalid={emailTouched && emailInvalid}
+            aria-describedby="staff-email-hint"
+            className={cn(
+              inputClass,
+              emailTouched && emailInvalid && "border-red-400 focus:border-red-500 focus:ring-red-500/30",
+            )}
             placeholder="ravi@example.com"
           />
+          {emailTouched && emailInvalid ? (
+            <p id="staff-email-hint" className="mt-1 text-[11px] text-red-600 dark:text-red-400">
+              {EMAIL_MESSAGE}
+            </p>
+          ) : null}
         </Field>
 
         <Field label="Password" htmlFor="staff-password">
@@ -391,23 +432,32 @@ function AddStaffModal({
               type="text"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
+              placeholder="Leave empty to create it deactivated"
               autoComplete="new-password"
               className={cn(inputClass, "font-mono")}
             />
             <button
               type="button"
-              onClick={() => setPassword(generatePassword())}
+              onClick={() => setPassword(generateStrongPassword())}
               aria-label="Generate a new password"
               className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
             >
               <RefreshCw className="h-4 w-4" aria-hidden />
             </button>
           </div>
-          <p className="mt-1 text-[11px] text-neutral-400">
-            Write this down for them; it is not shown again.
-          </p>
+          {password === "" ? (
+            <p className="mt-1 text-[11px] text-neutral-400">
+              With no password the account is created deactivated. Tap
+              Activate on it later and set one.
+            </p>
+          ) : (
+            <>
+              <PasswordChecklist password={password} />
+              <p className="mt-1 text-[11px] text-neutral-400">
+                Write this down for them; it is not shown again.
+              </p>
+            </>
+          )}
         </Field>
 
         {error ? (
@@ -420,22 +470,57 @@ function AddStaffModal({
   );
 }
 
+// Live checklist under a password field: each rule ticks off as it is met.
+function PasswordChecklist({ password }: { password: string }) {
+  return (
+    <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2" aria-label="Password rules">
+      {PASSWORD_RULES.map((rule) => {
+        const met = rule.test(password);
+        return (
+          <li
+            key={rule.id}
+            className={cn(
+              "flex items-center gap-1.5 text-[11px]",
+              met ? "text-green-700 dark:text-green-400" : "text-neutral-400",
+            )}
+          >
+            {met ? (
+              <Check className="h-3 w-3 shrink-0" aria-hidden />
+            ) : (
+              <Circle className="h-3 w-3 shrink-0" aria-hidden />
+            )}
+            <span>
+              {rule.label}
+              <span className="sr-only">{met ? " (done)" : " (missing)"}</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function ResetPasswordModal({
   member,
+  activate,
   onClose,
   restaurantId,
 }: {
   member: RestaurantStaff | null;
+  activate: boolean;
   onClose: () => void;
   restaurantId: string;
 }) {
+  const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [password, setPassword] = useState(() => generatePassword());
+  // Starts empty: a suggestion that changed on every open read as if the
+  // password had already been reset. The refresh button generates one.
+  const [password, setPassword] = useState("");
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function close() {
-    setPassword(generatePassword());
+    setPassword("");
     setDone(false);
     setError(null);
     onClose();
@@ -444,11 +529,23 @@ function ResetPasswordModal({
   function submit(e: FormEvent) {
     e.preventDefault();
     if (!member) return;
+    if (!isStrongPassword(password)) {
+      setError("Choose a stronger password: every rule below needs a tick.");
+      return;
+    }
     setError(null);
     startTransition(async () => {
-      const res = await resetStaffPassword({ restaurantId, staffId: member.id, password });
+      const res = await resetStaffPassword({
+        restaurantId,
+        staffId: member.id,
+        password,
+        activate,
+      });
       if (!res.ok) setError(res.error);
-      else setDone(true);
+      else {
+        setDone(true);
+        router.refresh();
+      }
     });
   }
 
@@ -458,7 +555,7 @@ function ResetPasswordModal({
     <Modal
       open={member !== null}
       onClose={close}
-      title={`New password for ${name}`}
+      title={activate ? `Activate ${name}` : `New password for ${name}`}
       footer={
         done ? (
           <button
@@ -480,11 +577,11 @@ function ResetPasswordModal({
             <button
               type="submit"
               form="reset-password-form"
-              disabled={pending}
+              disabled={pending || !isStrongPassword(password)}
               className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
               {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              Set password
+              {activate ? "Set password & activate" : "Set password"}
             </button>
           </>
         )
@@ -493,10 +590,17 @@ function ResetPasswordModal({
       {done ? (
         <p className="text-sm text-neutral-600 dark:text-neutral-300">
           The password is now <span className="font-mono font-semibold">{password}</span>.
-          Share it with {name}; their old password no longer works.
+          Share it with {name}; their old password no longer works
+          {activate ? ", and the account is active" : ""}.
         </p>
       ) : (
-        <form id="reset-password-form" onSubmit={submit} className="space-y-4">
+        <form id="reset-password-form" onSubmit={submit} noValidate className="space-y-4">
+          {activate ? (
+            <p className="text-xs text-neutral-500">
+              An account is switched on by giving it a password. It signs in
+              as soon as you save.
+            </p>
+          ) : null}
           <Field label="New password" htmlFor="reset-password">
             <div className="flex gap-2">
               <input
@@ -504,20 +608,21 @@ function ResetPasswordModal({
                 type="text"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                placeholder="Type a password or tap generate"
                 required
-                minLength={8}
                 autoComplete="new-password"
                 className={cn(inputClass, "font-mono")}
               />
               <button
                 type="button"
-                onClick={() => setPassword(generatePassword())}
+                onClick={() => setPassword(generateStrongPassword())}
                 aria-label="Generate a new password"
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-neutral-300 text-neutral-600 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden />
               </button>
             </div>
+            <PasswordChecklist password={password} />
           </Field>
           {error ? (
             <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">

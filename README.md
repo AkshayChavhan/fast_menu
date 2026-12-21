@@ -46,6 +46,15 @@ Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS · Supabase**
   guests scan the table they sit at and the label can change without reprints.
 - **Ordering switches** — accept orders, takeaway, per-table QR, kitchen screen
   and a one-tap pause with a message guests see.
+- **Kitchen screen: time per dish** — the chef taps a line, picks 5, 10, 15… or
+  their own number of minutes, and the line counts down ("12 min · 8 left",
+  red once late) while the ticket shows when it will be ready. Needs
+  `*_kitchen_prep_time.sql` applied.
+- **GPS Guard** (Settings) — only let guests place a dine-in order from within
+  10 m, 50 m, 100 m… of the restaurant. The owner sets the location and the
+  distance; the database measures it when the order is placed. Parcel orders
+  and orders a waiter takes are never checked, and the guest's location is not
+  stored. Needs `*_gps_guard.sql` applied.
 - **Guest ordering** (`/m/<slug>/cart`, `/m/<slug>/order/<code>`) — no login:
   add dishes with sizes and add-ons, notes, dine-in or parcel, place the order
   and show its QR to the waiter; the page tracks approval, the table and the

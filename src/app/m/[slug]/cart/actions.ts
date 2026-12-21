@@ -31,6 +31,16 @@ const placeSchema = z.object({
   lines: z.array(lineSchema).min(1, "Your order is empty").max(50),
   deviceKey: z.string().trim().max(80),
   locale: z.string().trim().max(10),
+  // Where the guest's phone says it is. Sent only when the restaurant has
+  // GPS Guard on; the database is what judges it, and it is never stored.
+  location: z
+    .object({
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      accuracy: z.number().min(0).max(100000),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type PlaceOrderResult =
@@ -63,12 +73,13 @@ export async function placeOrder(input: {
   lines: unknown;
   deviceKey: string;
   locale: string;
+  location?: { lat: number; lng: number; accuracy: number } | null;
 }): Promise<PlaceOrderResult> {
   const parsed = placeSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check your order" };
   }
-  const { slug, tableToken, serviceType, note, lines, deviceKey, locale } = parsed.data;
+  const { slug, tableToken, serviceType, note, lines, deviceKey, locale, location } = parsed.data;
 
   const supabase = await createClient();
 
@@ -92,6 +103,11 @@ export async function placeOrder(input: {
     p_items: lines,
     p_device_key: deviceKey,
     p_locale: locale,
+    // Only when there is one, so a menu without GPS Guard keeps working on a
+    // database that has not had the migration yet.
+    ...(location
+      ? { p_lat: location.lat, p_lng: location.lng, p_accuracy_m: location.accuracy }
+      : {}),
   });
 
   if (error) {

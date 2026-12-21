@@ -2,6 +2,7 @@ import { requireCapability } from "../lib";
 import { getSiteOrigin } from "@/lib/site";
 import { SettingsForm } from "@/components/dashboard/settings/SettingsForm";
 import { OrderingSettingsCard } from "@/components/dashboard/settings/OrderingSettingsCard";
+import { GpsGuardCard } from "@/components/dashboard/settings/GpsGuardCard";
 import { IntegrationsCard } from "@/components/dashboard/settings/IntegrationsCard";
 import {
   BillingSettingsCard,
@@ -38,6 +39,17 @@ export default async function SettingsPage() {
       </div>
       <SettingsForm restaurant={restaurant} origin={origin} />
       <OrderingSettingsCard restaurant={restaurant} />
+      {"gps_guard_enabled" in restaurant ? (
+        <GpsGuardCard restaurant={restaurant} />
+      ) : (
+        <section className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          <h2 className="font-semibold">GPS Guard</h2>
+          <p className="mt-1">
+            Almost ready: the database update for GPS Guard hasn&apos;t been applied
+            yet (migration 20260924004400_gps_guard.sql).
+          </p>
+        </section>
+      )}
       {taxReady ? (
         <BillingSettingsCard restaurant={restaurant} categories={categories} />
       ) : (

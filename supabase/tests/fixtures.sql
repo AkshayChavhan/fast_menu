@@ -126,6 +126,12 @@ create table public.restaurants (
   plan              text not null default 'pro'
                     check (plan in ('starter', 'pro')),
   plan_expires_at   timestamptz,
+  gps_guard_enabled boolean not null default false,
+  gps_radius_m      integer not null default 50 check (gps_radius_m between 5 and 2000),
+  latitude          double precision check (latitude between -90 and 90),
+  longitude         double precision check (longitude between -180 and 180),
+  check ((latitude is null) = (longitude is null)),
+  check (not gps_guard_enabled or latitude is not null),
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
@@ -314,6 +320,9 @@ create table public.order_items (
   addons           jsonb not null default '[]'::jsonb,
   note             text,
   kds_status       text,
+  prep_minutes     smallint check (prep_minutes between 1 and 240),
+  eta_at           timestamptz,
+  check ((prep_minutes is null) = (eta_at is null)),
   sort_order       integer not null default 0,
   created_at       timestamptz not null default now()
 );

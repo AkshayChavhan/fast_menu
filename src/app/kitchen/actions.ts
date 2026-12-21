@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { createClient } from "@/lib/supabase/server";
 import { notifyUsers } from "@/lib/push";
+import { PREP_MAX, PREP_MIN } from "@/lib/prep-time";
 import type { ActionResult } from "@/app/dashboard/lib";
 
 const uuid = z.string().uuid();
@@ -89,6 +90,39 @@ export async function setOrderStatus(input: {
     const orderId = parsed.data.orderId;
     after(() => notifyReady(orderId));
   }
+
+  revalidateKitchen(parsed.data.code);
+  return { ok: true };
+}
+
+// The chef's estimate for one line, in minutes; null clears it.
+export async function setItemPrepTime(input: {
+  itemId: string;
+  minutes: number | null;
+  code?: string;
+}): Promise<ActionResult> {
+  const parsed = z
+    .object({
+      itemId: uuid,
+      minutes: z
+        .number()
+        .int("Enter a whole number of minutes")
+        .min(PREP_MIN, `Choose a time from ${PREP_MIN} to ${PREP_MAX} minutes`)
+        .max(PREP_MAX, `Choose a time from ${PREP_MIN} to ${PREP_MAX} minutes`)
+        .nullable(),
+      code: z.string().optional(),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_item_prep_time", {
+    p_item_id: parsed.data.itemId,
+    p_minutes: parsed.data.minutes,
+  });
+  if (error) return { ok: false, error: friendly(error) };
 
   revalidateKitchen(parsed.data.code);
   return { ok: true };
