@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
@@ -7,6 +8,7 @@ import { requireRestaurantAccess, ensureStaffRoom, type ActionResult } from "../
 import { createAdminClient } from "@/lib/supabase/admin";
 import { removeRestaurantImages } from "@/lib/storage-cleanup";
 import { canManageRole } from "@/lib/permissions";
+import { EMAIL_MESSAGE, PASSWORD_MAX, isValidEmail, passwordError } from "@/lib/credentials";
 import { STAFF_ROLES, type RestaurantStaff, type StaffRole } from "@/types/db";
 
 // Staff accounts are ordinary Supabase users created by an owner or manager
@@ -18,18 +20,30 @@ import { STAFF_ROLES, type RestaurantStaff, type StaffRole } from "@/types/db";
 //      enforces the same rules a second time,
 //   4. only then touches auth.users with the service role.
 
-const PASSWORD_MIN = 8;
-
+// A strong password: length, upper and lower case, a number and a symbol
+// (see lib/credentials). The forms show the same rules while typing; this is
+// the check that counts.
 const passwordField = z
   .string()
-  .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`)
-  .max(72, "Password is too long");
+  .max(PASSWORD_MAX, "Password is too long")
+  .superRefine((value, ctx) => {
+    const problem = passwordError(value);
+    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+  });
+
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .refine(isValidEmail, EMAIL_MESSAGE);
 
 const createSchema = z.object({
   restaurantId: z.string().uuid(),
   displayName: z.string().trim().min(1, "Name is required").max(80),
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
-  password: passwordField,
+  email: emailField,
+  // Optional: an account created without one has no way to sign in, so it
+  // starts deactivated until someone sets a password for it.
+  password: passwordField.optional().or(z.literal("")),
   role: z.enum(STAFF_ROLES),
   // Public URL from a direct-to-storage upload (see ImageUpload), when the
   // admin picked a photo while creating the account.
@@ -40,7 +54,7 @@ export async function createStaff(input: {
   restaurantId: string;
   displayName: string;
   email: string;
-  password: string;
+  password?: string;
   role: StaffRole;
   avatarUrl?: string | null;
 }): Promise<ActionResult> {
@@ -48,7 +62,11 @@ export async function createStaff(input: {
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { restaurantId, displayName, email, password, role, avatarUrl } = parsed.data;
+  const { restaurantId, displayName, email, role, avatarUrl } = parsed.data;
+  // No password: the account is created switched off, with a random one that
+  // nobody is ever told. Setting a password is what switches it on.
+  const hasPassword = Boolean(parsed.data.password);
+  const password = parsed.data.password || randomBytes(32).toString("base64url");
 
   const guard = await requireRestaurantAccess(restaurantId, "staff:manage");
   if (!guard.ok) return { ok: false, error: guard.error };
@@ -58,8 +76,11 @@ export async function createStaff(input: {
 
   // Before the admin client touches auth.users: a seat check that ran after
   // createUser() would reject the hire and leave an orphaned login behind.
-  const room = await ensureStaffRoom(guard.supabase, restaurantId);
-  if (!room.ok) return room;
+  // A switched-off account takes no seat until it is activated.
+  if (hasPassword) {
+    const room = await ensureStaffRoom(guard.supabase, restaurantId);
+    if (!room.ok) return room;
+  }
 
   const admin = createAdminClient();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
@@ -96,6 +117,7 @@ export async function createStaff(input: {
     display_name: displayName,
     email,
     avatar_url: avatarUrl ?? null,
+    is_active: hasPassword,
     created_by: guard.userId,
   });
 
@@ -152,15 +174,14 @@ export async function setStaffActive(input: {
   const guard = await requireRestaurantAccess(restaurantId, "staff:manage");
   if (!guard.ok) return { ok: false, error: guard.error };
 
+  // Switching an account on needs a password set for it in the same step
+  // (resetStaffPassword with activate); only switching off happens here.
+  if (isActive) {
+    return { ok: false, error: "Set a password to activate this account." };
+  }
+
   const target = await loadManagedStaff(guard, restaurantId, staffId);
   if (!target.ok) return target;
-
-  // Deactivate -> hire someone else -> reactivate is the other way past the
-  // seat limit, so switching someone back on counts as taking a seat.
-  if (isActive) {
-    const room = await ensureStaffRoom(guard.supabase, restaurantId);
-    if (!room.ok) return room;
-  }
 
   const { error } = await guard.supabase
     .from("restaurant_staff")
@@ -211,18 +232,21 @@ export async function setStaffAvatar(input: {
   return { ok: true };
 }
 
+// activate: also switch the account on once the password is stored. This is
+// the only way to activate one.
 export async function resetStaffPassword(input: {
   restaurantId: string;
   staffId: string;
   password: string;
+  activate?: boolean;
 }): Promise<ActionResult> {
   const parsed = targetSchema
-    .extend({ password: passwordField })
+    .extend({ password: passwordField, activate: z.boolean().optional() })
     .safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
-  const { restaurantId, staffId, password } = parsed.data;
+  const { restaurantId, staffId, password, activate } = parsed.data;
 
   const guard = await requireRestaurantAccess(restaurantId, "staff:manage");
   if (!guard.ok) return { ok: false, error: guard.error };
@@ -230,12 +254,31 @@ export async function resetStaffPassword(input: {
   const target = await loadManagedStaff(guard, restaurantId, staffId);
   if (!target.ok) return target;
 
+  // Deactivate -> hire someone else -> reactivate is a way past the seat
+  // limit, so switching someone on counts as taking a seat. Checked before
+  // the password changes, so a refusal leaves everything as it was.
+  if (activate) {
+    const room = await ensureStaffRoom(guard.supabase, restaurantId);
+    if (!room.ok) return room;
+  }
+
   const admin = createAdminClient();
   const { error } = await admin.auth.admin.updateUserById(target.staff.user_id, {
     password,
   });
   if (error) return { ok: false, error: error.message };
 
+  if (activate) {
+    // The password goes first: if this fails the account stays off.
+    const { error: activateError } = await guard.supabase
+      .from("restaurant_staff")
+      .update({ is_active: true })
+      .eq("id", staffId)
+      .eq("restaurant_id", restaurantId);
+    if (activateError) return { ok: false, error: activateError.message };
+  }
+
+  revalidatePath("/dashboard/staff");
   return { ok: true };
 }
 

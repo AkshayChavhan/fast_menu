@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import type { MemberRole } from "@/types/db";
+import { EMAIL_MESSAGE } from "@/lib/credentials";
 
 // --- Test doubles -----------------------------------------------------------
 
@@ -127,7 +128,7 @@ const validCreate = {
   restaurantId: RID,
   displayName: "Ravi",
   email: "Ravi@Example.com",
-  password: "correct-horse",
+  password: "Correct-Horse9!",
   role: "waiter" as const,
 };
 
@@ -150,11 +151,52 @@ beforeEach(() => {
 describe("createStaff()", () => {
   it("rejects a bad email or short password before touching auth", async () => {
     const bad = await createStaff({ ...validCreate, email: "not-an-email" });
-    expect(bad).toEqual({ ok: false, error: "Enter a valid email address" });
+    expect(bad).toEqual({ ok: false, error: EMAIL_MESSAGE });
 
     const short = await createStaff({ ...validCreate, password: "short" });
     expect(short.ok).toBe(false);
     expect(state.createdUsers).toHaveLength(0);
+  });
+
+  it.each(["a@b", "a b@example.com", "@example.com", "ravi@@example.com", "ravi@example", "ravi@.com", "ravi..x@example.com"])(
+    "rejects the malformed email %s",
+    async (email) => {
+      const res = await createStaff({ ...validCreate, email });
+      expect(res).toEqual({ ok: false, error: EMAIL_MESSAGE });
+      expect(state.createdUsers).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["nouppercase9!", "Password needs an uppercase letter"],
+    ["NOLOWERCASE9!", "Password needs a lowercase letter"],
+    ["NoDigitsHere!", "Password needs a number"],
+    ["NoSymbols1234", "Password needs a symbol, like @ # $ % & *"],
+    ["Has Space9!x", "Password cannot contain spaces"],
+    ["Password@123", "Password is too easy to guess"],
+  ])("rejects the weak password %s", async (password, error) => {
+    const res = await createStaff({ ...validCreate, password });
+    expect(res).toEqual({ ok: false, error });
+    expect(state.createdUsers).toHaveLength(0);
+  });
+
+  // No password: the account exists but cannot sign in until someone sets one.
+  it("creates an account with no password deactivated, with an undisclosed random one", async () => {
+    for (const password of [undefined, ""]) {
+      state.createdUsers = [];
+      state.inserted = [];
+      const res = await createStaff({ ...validCreate, password });
+      expect(res).toEqual({ ok: true });
+      expect(typeof state.createdUsers[0].password).toBe("string");
+      expect((state.createdUsers[0].password as string).length).toBeGreaterThanOrEqual(32);
+      expect(state.inserted[0].is_active).toBe(false);
+    }
+  });
+
+  it("does not use up a seat for an account created deactivated", async () => {
+    state.staffRoom = { ok: false, error: "Your plan includes 10 staff logins." };
+    const res = await createStaff({ ...validCreate, password: "" });
+    expect(res).toEqual({ ok: true });
   });
 
   it("refuses when the actor lacks staff:manage", async () => {
@@ -193,6 +235,7 @@ describe("createStaff()", () => {
         display_name: "Ravi",
         email: "ravi@example.com",
         avatar_url: null,
+        is_active: true,
         created_by: "actor-1",
       },
     ]);
@@ -251,8 +294,15 @@ describe("setStaffActive()", () => {
 
   it("reports a missing target", async () => {
     state.target = null;
-    const res = await setStaffActive({ restaurantId: RID, staffId: SID, isActive: true });
+    const res = await setStaffActive({ restaurantId: RID, staffId: SID, isActive: false });
     expect(res).toEqual({ ok: false, error: "Staff member not found" });
+  });
+
+  // An account is switched on only by setting a password for it.
+  it("refuses to activate without a password", async () => {
+    const res = await setStaffActive({ restaurantId: RID, staffId: SID, isActive: true });
+    expect(res).toEqual({ ok: false, error: "Set a password to activate this account." });
+    expect(state.updated).toEqual([]);
   });
 });
 
@@ -324,10 +374,42 @@ describe("resetStaffPassword()", () => {
     expect(state.passwordUpdates).toHaveLength(0);
   });
 
-  it("sets the password on the target's auth user", async () => {
-    const res = await resetStaffPassword({ restaurantId: RID, staffId: SID, password: "new-password-1" });
+  it("rejects a weak password", async () => {
+    const res = await resetStaffPassword({ restaurantId: RID, staffId: SID, password: "longbutallowercase" });
+    expect(res).toEqual({ ok: false, error: "Password needs an uppercase letter" });
+    expect(state.passwordUpdates).toHaveLength(0);
+  });
+
+  it("sets the password on the target's auth user and leaves the account's state alone", async () => {
+    const res = await resetStaffPassword({ restaurantId: RID, staffId: SID, password: "Fresh-Pa55w0rd!" });
     expect(res).toEqual({ ok: true });
-    expect(state.passwordUpdates).toEqual([{ uid: "user-9", password: "new-password-1" }]);
+    expect(state.passwordUpdates).toEqual([{ uid: "user-9", password: "Fresh-Pa55w0rd!" }]);
+    expect(state.updated).toEqual([]);
+  });
+
+  it("activates the account once the password is stored", async () => {
+    const res = await resetStaffPassword({
+      restaurantId: RID,
+      staffId: SID,
+      password: "Fresh-Pa55w0rd!",
+      activate: true,
+    });
+    expect(res).toEqual({ ok: true });
+    expect(state.passwordUpdates).toEqual([{ uid: "user-9", password: "Fresh-Pa55w0rd!" }]);
+    expect(state.updated).toEqual([{ is_active: true }]);
+  });
+
+  it("stops a manager from activating another manager", async () => {
+    state.actorRole = "manager";
+    state.target = { id: SID, user_id: "user-9", role: "manager" };
+    const res = await resetStaffPassword({
+      restaurantId: RID,
+      staffId: SID,
+      password: "Fresh-Pa55w0rd!",
+      activate: true,
+    });
+    expect(res).toEqual({ ok: false, error: "Only the owner can change a manager" });
+    expect(state.passwordUpdates).toEqual([]);
   });
 });
 
@@ -363,7 +445,7 @@ describe("the plan's seat limit", () => {
       restaurantId: RID,
       displayName: "Asha",
       email: "asha@example.com",
-      password: "hunter2hunter2",
+      password: "Hunter2-hunter2!",
       role: "waiter",
     });
     expect(res).toEqual(FULL);
@@ -377,7 +459,7 @@ describe("the plan's seat limit", () => {
       restaurantId: RID,
       displayName: "Asha",
       email: "asha@example.com",
-      password: "hunter2hunter2",
+      password: "Hunter2-hunter2!",
       role: "waiter",
     });
     expect(state.createdUsers).toEqual([]);
@@ -385,10 +467,16 @@ describe("the plan's seat limit", () => {
   });
 
   // Deactivate -> hire someone else -> reactivate is the way past a seat cap.
-  it("counts reactivating someone as taking a seat", async () => {
+  it("counts reactivating someone as taking a seat, and leaves the password alone when it refuses", async () => {
     state.staffRoom = FULL;
-    const res = await setStaffActive({ restaurantId: RID, staffId: SID, isActive: true });
+    const res = await resetStaffPassword({
+      restaurantId: RID,
+      staffId: SID,
+      password: "Fresh-Pa55w0rd!",
+      activate: true,
+    });
     expect(res).toEqual(FULL);
+    expect(state.passwordUpdates).toEqual([]);
     expect(state.updated).toEqual([]);
   });
 
