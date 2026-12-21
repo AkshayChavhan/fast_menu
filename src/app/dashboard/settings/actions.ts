@@ -15,6 +15,13 @@ import { slugify } from "@/lib/utils";
 import { CURRENCIES, SUPPORTED_LOCALES } from "@/lib/constants";
 import { normalizeGoogleReviewUrl } from "@/lib/google-review";
 import { GSTIN_PATTERN, TAX_MODES, normalizeGstin } from "@/lib/bill-tax";
+import {
+  RADIUS_MAX_M,
+  RADIUS_MIN_M,
+  isValidLatitude,
+  isValidLongitude,
+  parseCoordinate,
+} from "@/lib/gps-guard";
 
 const CURRENCY_VALUES = CURRENCIES as readonly string[];
 const LOCALE_VALUES = SUPPORTED_LOCALES.map((l) => l.code);
@@ -314,6 +321,81 @@ export async function updateOrderingSettings(
   revalidatePath("/dashboard/qr");
   revalidatePath("/waiter");
   revalidatePath("/kitchen");
+  return { ok: true };
+}
+
+const gpsGuardSchema = z
+  .object({
+    restaurantId: z.string().uuid(),
+    gps_guard_enabled: z.boolean(),
+    gps_radius_m: z
+      .number({ message: "Enter the distance in metres, like 50" })
+      .int("Enter a whole number of metres")
+      .min(RADIUS_MIN_M, `The distance can't be less than ${RADIUS_MIN_M} m`)
+      .max(RADIUS_MAX_M, `The distance can't be more than ${RADIUS_MAX_M} m`),
+    // Both or neither: NaN stands for a blank box.
+    latitude: z.number().or(z.nan()),
+    longitude: z.number().or(z.nan()),
+  })
+  .superRefine((d, ctx) => {
+    const blank = Number.isNaN(d.latitude) && Number.isNaN(d.longitude);
+    if (blank) {
+      if (d.gps_guard_enabled) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Set the restaurant's location first: GPS Guard measures from it.",
+        });
+      }
+      return;
+    }
+    if (!isValidLatitude(d.latitude)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Latitude must be a number from -90 to 90" });
+    } else if (!isValidLongitude(d.longitude)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Longitude must be a number from -180 to 180" });
+    }
+  });
+
+// Settings -> GPS Guard: where the restaurant is, and how far from it a
+// guest may place a dine-in order. place_order() enforces it.
+export async function updateGpsGuard(
+  _prev: ActionResult | null,
+  formData: FormData,
+): Promise<ActionResult> {
+  const parsed = gpsGuardSchema.safeParse({
+    restaurantId: String(formData.get("restaurantId") ?? ""),
+    gps_guard_enabled: asBool(formData.get("gps_guard_enabled")),
+    gps_radius_m: parseCoordinate(formData.get("gps_radius_m")),
+    latitude: parseCoordinate(formData.get("latitude")),
+    longitude: parseCoordinate(formData.get("longitude")),
+  });
+  if (!parsed.success) {
+    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  }
+  const { restaurantId, gps_guard_enabled, gps_radius_m, latitude, longitude } = parsed.data;
+
+  const guard = await requireRestaurantAccess(restaurantId, "settings:manage");
+  if (!guard.ok) return { ok: false, error: guard.error };
+
+  // Guests can only order on Pro, so the guard is part of that feature.
+  // Saving a location with the guard off is always fine.
+  if (gps_guard_enabled && !planAllows(await getPlan(guard.supabase, restaurantId), "ordering")) {
+    return { ok: false, error: UPGRADE_PROMPTS.ordering };
+  }
+
+  const hasLocation = !Number.isNaN(latitude);
+  const { error } = await guard.supabase
+    .from("restaurants")
+    .update({
+      gps_guard_enabled,
+      gps_radius_m,
+      latitude: hasLocation ? latitude : null,
+      longitude: hasLocation ? longitude : null,
+    })
+    .eq("id", restaurantId);
+  if (error) return { ok: false, error: error.message };
+
+  revalidatePath("/dashboard/settings");
+  invalidateRestaurants();
   return { ok: true };
 }
 

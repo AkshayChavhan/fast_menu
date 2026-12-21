@@ -47,6 +47,12 @@ export interface Restaurant {
   liquor_vat_bp: number;
   packaging_cents: number;
   round_off: boolean;
+  // GPS Guard (migrations/*_gps_guard.sql): dine-in orders only from within
+  // gps_radius_m metres of the restaurant's latitude / longitude.
+  gps_guard_enabled: boolean;
+  gps_radius_m: number;
+  latitude: number | null;
+  longitude: number | null;
   city: string | null;
   pincode: string | null;
   trial_status: TrialStatus;
@@ -76,6 +82,11 @@ export type PublicRestaurant = Pick<
   // Derived in the view from the plan, so a guest never learns the tier and
   // the page cannot decide this for itself (see *_white_label.sql).
   hide_branding: boolean;
+  // GPS Guard: whether the guest's phone is asked where it is, and how near
+  // they must be. Absent until migrations/*_gps_guard.sql is applied; the
+  // restaurant's coordinates are never in the view.
+  gps_guard_enabled?: boolean;
+  gps_radius_m?: number;
 };
 
 // --- Staff -----------------------------------------------------------------
@@ -373,6 +384,10 @@ export interface OrderItem {
   addons: OrderItemAddon[];
   note: string | null;
   kds_status: KdsStatus | null;
+  // The chef's estimate (migrations/*_kitchen_prep_time.sql): minutes, and
+  // the moment the dish should be ready. Both null until a time is set.
+  prep_minutes: number | null;
+  eta_at: string | null;
   sort_order: number;
   created_at: string;
 }

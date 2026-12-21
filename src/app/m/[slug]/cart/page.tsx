@@ -81,6 +81,7 @@ export default async function CartRoute({
             paused={restaurant.ordering_paused}
             pauseMessage={restaurant.pause_message}
             menuHref={backHref}
+            gpsRadiusM={restaurant.gps_guard_enabled ? (restaurant.gps_radius_m ?? null) : null}
           />
         </CartProvider>
       </main>

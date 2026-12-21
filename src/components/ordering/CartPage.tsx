@@ -3,10 +3,11 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Armchair, Loader2, PauseCircle, ShoppingBag, Store, UtensilsCrossed } from "lucide-react";
+import { Armchair, Loader2, MapPin, PauseCircle, ShoppingBag, Store, UtensilsCrossed } from "lucide-react";
 
 import { getDeviceKey, rememberLastOrder, toOrderLines } from "@/lib/cart";
 import { formatPrice, cn } from "@/lib/utils";
+import { formatRadius, requestPosition, type GuestPosition } from "@/lib/gps-guard";
 import { placeOrder } from "@/app/m/[slug]/cart/actions";
 import { QtyStepper } from "./QtyStepper";
 import { useCart } from "./CartProvider";
@@ -21,6 +22,7 @@ export function CartPage({
   paused,
   pauseMessage,
   menuHref,
+  gpsRadiusM,
 }: {
   slug: string;
   currency: string;
@@ -31,16 +33,36 @@ export function CartPage({
   paused: boolean;
   pauseMessage: string | null;
   menuHref: string;
+  // How near the restaurant a dine-in order must be placed from, in metres,
+  // or null when the restaurant has GPS Guard off.
+  gpsRadiusM: number | null;
 }) {
   const router = useRouter();
   const cart = useCart();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+
+  // Parcel orders are placed from anywhere on purpose; only dine-in is checked.
+  const needsLocation = gpsRadiusM !== null && cart.cart.serviceType === "dine_in";
 
   const price = (cents: number) => formatPrice(cents, currency, locale);
 
-  function submit() {
+  async function submit() {
     setError(null);
+    let location: GuestPosition | null = null;
+    if (needsLocation) {
+      // Asked now, when they tap Place order, not on page load: the browser's
+      // prompt then makes sense to the guest.
+      setLocating(true);
+      const got = await requestPosition();
+      setLocating(false);
+      if (!got.ok) {
+        setError(got.error);
+        return;
+      }
+      location = got.position;
+    }
     startTransition(async () => {
       const res = await placeOrder({
         slug,
@@ -50,6 +72,7 @@ export function CartPage({
         lines: toOrderLines(cart.cart),
         deviceKey: getDeviceKey(),
         locale,
+        location,
       });
       if (!res.ok) {
         setError(res.error);
@@ -182,6 +205,17 @@ export function CartPage({
         />
       </div>
 
+      {needsLocation ? (
+        <p className="flex items-start gap-2 rounded-2xl bg-neutral-100 px-4 py-3 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            This restaurant only takes dine-in orders from guests within{" "}
+            {formatRadius(gpsRadiusM)}. Your phone will ask to share its location when you
+            place the order. It isn&apos;t saved.
+          </span>
+        </p>
+      ) : null}
+
       {tableLabel ? (
         <p className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500">
           <Armchair className="h-3.5 w-3.5" aria-hidden />
@@ -204,12 +238,16 @@ export function CartPage({
         <button
           type="button"
           onClick={submit}
-          disabled={pending || paused}
+          disabled={pending || locating || paused}
           className="pointer-events-auto flex w-full max-w-lg items-center justify-between rounded-full bg-brand-600 px-6 py-4 text-white shadow-2xl shadow-black/30 transition hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span className="inline-flex items-center gap-2 text-sm font-bold">
-            {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            {pending ? "Placing your order…" : `Place order · ${cart.count} ${cart.count === 1 ? "item" : "items"}`}
+            {pending || locating ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+            {locating
+              ? "Checking your location…"
+              : pending
+                ? "Placing your order…"
+                : `Place order · ${cart.count} ${cart.count === 1 ? "item" : "items"}`}
           </span>
           <span translate="no" className="text-sm font-bold tabular-nums">
             {price(cart.subtotalCents)}
