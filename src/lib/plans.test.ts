@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import {
   PLAN_FEATURES,
+  canPublish,
   effectivePlan,
   planAllows,
   staffLimit,
@@ -105,6 +106,21 @@ describe("effectivePlan", () => {
 
   it("survives a malformed trial date", () => {
     expect(at({ trial_status: "active", trial_ends_at: "not-a-date" })).toBe("starter");
+  });
+});
+
+describe("canPublish", () => {
+  const can = (plan_expires_at: string | null, trial_status: Restaurant["trial_status"]) =>
+    canPublish({ plan_expires_at, trial_status }, NOW);
+
+  it("needs a paid term now that there is no free trial", () => {
+    expect(can(null, "pending")).toBe(false);
+    expect(can(past, "pending")).toBe(false);
+    expect(can(future, "pending")).toBe(true);
+  });
+
+  it("lets a trial that was already running carry on", () => {
+    expect(can(null, "active")).toBe(true);
   });
 });
 
@@ -236,9 +252,11 @@ describe("what an owner is told a plan costs and includes", () => {
     }
   });
 
-  it("states the limits the app enforces, not a rounder number", () => {
-    expect(PLAN_INCLUDES.pro).toContain(`Up to ${PRO_STAFF_LIMIT} staff logins`);
-    expect(PLAN_INCLUDES.pro).toContain(`All ${SUPPORTED_LOCALES.length} languages`);
+  it("states the published limits", () => {
+    expect(PLAN_INCLUDES.pro).toContain("5 staff logins, plus the owner");
+    expect(PLAN_INCLUDES.pro).toContain("Up to 200 dishes");
+    expect(PLAN_INCLUDES.starter).toContain("Up to 60 dishes");
+    expect(PLAN_INCLUDES.pro).toContain(`${SUPPORTED_LOCALES.length} languages`);
     expect(STARTER_LOCALE_LIMIT).toBe(2);
     expect(PLAN_INCLUDES.starter).toContain("Two languages");
   });

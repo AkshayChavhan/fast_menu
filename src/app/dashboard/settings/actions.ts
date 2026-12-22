@@ -143,7 +143,7 @@ export async function setPublished(
       return {
         ok: false,
         error:
-          "Publishing is switched off until your trial is approved. You can keep editing the menu.",
+          "Publishing needs a paid plan. Choose one on the Upgrade page. You can keep editing the menu.",
       };
     }
     return { ok: false, error: error.message };

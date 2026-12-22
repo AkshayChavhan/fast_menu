@@ -85,6 +85,16 @@ type PlanSource = Pick<
   "plan" | "plan_expires_at" | "trial_status" | "trial_ends_at"
 >;
 
+// May this restaurant put its menu up? Mirrors enforce_trial_before_publish():
+// a paid term, or a free trial that was already running when trials ended.
+export function canPublish(
+  r: Pick<Restaurant, "plan_expires_at" | "trial_status">,
+  now: Date = new Date(),
+): boolean {
+  const paid = paidTermEnd(r);
+  return r.trial_status === "active" || (paid !== null && paid > now.getTime());
+}
+
 // What the restaurant is on right now. Never read `restaurant.plan` directly:
 // a paid plan past its expiry is a starter, and a restaurant still inside its
 // trial is a pro whatever the column says.
@@ -118,8 +128,7 @@ export const PLAN_LABELS: Record<Plan, string> = {
 };
 
 // What an owner is told a plan costs and includes — on the public pricing
-// section and on the upgrade page. One list, so the two cannot disagree, and
-// the numbers in it come from the limits above rather than being typed twice.
+// section and on the upgrade page. One list, so the two cannot disagree.
 //
 // The amount actually charged is PLAN_PRICE_PAISE in lib/payments/razorpay.ts;
 // plans.test.ts holds these labels to it.
@@ -131,29 +140,88 @@ export const PLAN_PRICE_LABELS: Record<Plan, string> = {
 /** Every plan is sold by the year. */
 export const PLAN_TERM_LABEL = "year";
 
+// The published terms. NOT yet enforced: the app has no dish limit and still
+// allows PRO_STAFF_LIMIT staff logins on Pro. See docs/PLANS.md.
+export const DISH_LIMITS = { starter: 60, pro: 200, enterprise: 500 } as const;
+export const INCLUDED_STAFF_LOGINS = { pro: 5, enterprise: 15 } as const;
+export const EXTRA_LOGIN_LABEL = "₹120 a month";
+
+// Named on both Pro and Enterprise.
+const GPS_GUARD = "GPS Guard: dine-in orders only from inside your restaurant";
+
+export const PLAN_TAGLINES: Record<Plan, string> = {
+  starter: "For small cafés and bars.",
+  pro: "For restaurants taking table orders.",
+};
+
 // Pro's list is what it adds: it is always shown under "Everything in Starter".
 export const PLAN_INCLUDES: Record<Plan, readonly string[]> = {
   starter: [
-    "QR menu with photos, allergens and dietary tags",
-    "Unlimited categories and dishes",
-    "Sizes and add-ons, pairings, sold-out toggle",
+    `Up to ${DISH_LIMITS.starter} dishes`,
+    "QR menu with photos, allergens and diet tags",
+    "Sizes, add-ons, pairings and a sold-out switch",
     "Two languages",
     "Guest reviews and your Google review link",
-    "Import and export your whole menu",
+    "Import and export of your menu",
   ],
   pro: [
-    "Table ordering — guests order from the QR code",
-    "Per-table QR codes",
-    "Waiter app: take, edit and move orders",
-    "Kitchen screen",
-    "Billing counter and the day's history",
-    "Insights: sales by day, busiest hours and best sellers",
-    `Up to ${PRO_STAFF_LIMIT} staff logins`,
-    `All ${SUPPORTED_LOCALES.length} languages`,
-    "Breakfast / lunch / dinner schedules and daily specials",
-    "No fast_menu branding on your menu",
+    `Up to ${DISH_LIMITS.pro} dishes`,
+    `${INCLUDED_STAFF_LOGINS.pro} staff logins, plus the owner`,
+    "Table ordering, with a QR code for each table",
+    "Call waiter and request bill",
+    GPS_GUARD,
+    "Waiter app, kitchen screen and billing counter",
+    "Sales reports",
+    `${SUPPORTED_LOCALES.length} languages`,
+    "Breakfast, lunch and dinner menus, and daily specials",
+    "No fast_menu branding",
   ],
 };
+
+// Announced, not sold: deliberately not in PLANS, so it cannot be bought or
+// granted until the app can deliver it.
+export const ENTERPRISE = {
+  label: "Enterprise",
+  priceLabel: "₹9,999",
+  tagline: "For large restaurants.",
+  includes: [
+    `Up to ${DISH_LIMITS.enterprise} dishes`,
+    `${INCLUDED_STAFF_LOGINS.enterprise} staff logins, plus the owner`,
+    GPS_GUARD,
+  ],
+} as const;
+
+export const PRICING_EXTRAS: readonly { title: string; detail: string }[] = [
+  {
+    title: "Extra staff login",
+    detail: `${EXTRA_LOGIN_LABEL} each, billed yearly (₹1,440). Pro and Enterprise only.`,
+  },
+  {
+    title: "Grow add-on (coming soon)",
+    detail: "₹2,999 a year on Pro or Enterprise: thank-you messages, reminders and offers.",
+  },
+  {
+    title: "One-time setup",
+    detail:
+      "Starter ₹999, Pro ₹2,999, Enterprise quoted separately. Free for our first five restaurants.",
+  },
+  {
+    title: "Charged separately",
+    detail: "Message charges and payment gateway fees.",
+  },
+];
+
+export const PRICING_TERMS: readonly string[] = [
+  "Plans are billed yearly.",
+  "Need 4 or more extra logins on Pro? Enterprise will cost you less.",
+  `More than ${DISH_LIMITS.enterprise} dishes? Ask us for a quote.`,
+];
+
+export const COMING_SOON: readonly string[] = [
+  "GST on bills",
+  "UPI payment from the menu",
+  "Grow add-on",
+];
 
 // Shown when a gate is hit. Phrased as what they'd gain, not what they lack.
 export const UPGRADE_PROMPTS: Record<PlanFeature, string> = {

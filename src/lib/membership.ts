@@ -18,15 +18,15 @@ export interface ActiveContext extends Membership {
 }
 
 export interface RequireOptions {
-  // The trial claim page opts out of the "owner must claim first" redirect.
-  allowUnclaimedTrial?: boolean;
+  // The locked-account page opts out of the redirect to itself.
+  allowLocked?: boolean;
 }
 
-// Owners must claim their one-time trial before the dashboard opens, and a
-// denied claim locks it. needs_review is allowed in (publishing is blocked
-// separately) so a hotel under review can keep building its menu.
-export function trialBlocksAccess(status: Restaurant["trial_status"]): boolean {
-  return status === "pending" || status === "denied";
+// An owner whose old trial claim was refused as a duplicate stays locked out.
+// Everyone else gets the dashboard: they build the menu first and pay to
+// publish it.
+export function accountLocked(status: Restaurant["trial_status"]): boolean {
+  return status === "denied";
 }
 
 // Where does this user work, and as what? Owners first (their first
@@ -98,7 +98,7 @@ export const getMembership = cache(async (userId: string): Promise<Membership | 
 // The signed-in user's context for a page, or a redirect:
 //   - not signed in            → /login
 //   - no active membership     → /auth/home (signs out with an explanation)
-//   - owner, trial unclaimed   → /onboarding/claim
+//   - owner, account locked    → /onboarding/claim
 //   - lacks `capability`       → the role's own home
 // The proxy already gates the signed-in areas, but pages re-check so Server
 // Components can rely on a non-null user/restaurant without extra guards.
@@ -113,9 +113,9 @@ export async function requireContext(
   if (!membership) redirect("/auth/home");
 
   if (
-    !options.allowUnclaimedTrial &&
+    !options.allowLocked &&
     membership.role === "owner" &&
-    trialBlocksAccess(membership.restaurant.trial_status)
+    accountLocked(membership.restaurant.trial_status)
   ) {
     redirect("/onboarding/claim");
   }

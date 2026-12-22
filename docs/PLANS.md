@@ -8,24 +8,63 @@ refuses). If this page and the code disagree, the code is right — fix the page
 
 ## The plans
 
-| | Price | Term | Behaves as |
+| | **Starter** | **Pro** | **Enterprise** (coming soon) |
 |---|---|---|---|
-| **Free trial** | ₹0 | 15 days from claiming | Pro |
-| **Starter** | ₹2,000 | per year | Starter |
-| **Pro** | ₹5,000 | per year | Pro |
+| Price a year | ₹2,000 | ₹5,000 | ₹9,999 |
+| Dishes | up to 60 | up to 200 | up to 500 |
+| Staff logins, plus the owner | none | 5 | 15 |
+| Extra staff login | not available | ₹120 a month each | ₹120 a month each |
+| Best for | small cafés and bars | restaurants taking table orders | large restaurants |
 
-Two plans are sold, both annual (one Razorpay purchase = 12 months). There is
-no free-forever tier. The trial runs as Pro so an owner feels the ordering
-system before paying.
+Pro and Enterprise include GPS Guard, which accepts dine-in orders only from
+inside the restaurant. Enterprise is everything in Pro with the higher limits.
+
+### Extras
+
+- **Grow add-on** (coming soon): ₹2,999 a year on Pro or Enterprise, for
+  thank-you messages, reminders and offers.
+- **Setup, one time:** Starter ₹999, Pro ₹2,999, free for the first five
+  restaurants. Enterprise is quoted separately.
+- **Also extra:** message charges and payment gateway fees.
+
+### Terms
+
+- **Free trial:** none.
+- **Billing:** yearly. An extra login works out to ₹1,440 a year.
+- **Upgrading:** a Pro restaurant needing 4 or more extra logins pays less on
+  Enterprise.
+- **Over 500 dishes:** quoted separately.
+
+### Coming in future
+
+1. GST on bills
+2. UPI payment from the menu
+3. Grow add-on
+
+### Published but not yet in the app
+
+| Term | What the app does today |
+|---|---|
+| Enterprise | No such plan: it cannot be bought or granted |
+| Dish limits (60 / 200 / 500) | No limit on any plan |
+| 5 staff logins on Pro | Allows 10 (`PRO_STAFF_LIMIT`) |
+| Extra-login charges | Not billed |
+
+The rest of this page describes what the app does today.
+
+Only Starter and Pro are sold, both annual (one Razorpay purchase = 12
+months). There is no free tier and no free trial.
+
+**Before paying.** A new owner gets the dashboard and can build the menu,
+under Starter rules. Publishing is refused until a term is paid online (Pro)
+or granted from `/admin/plans` (Starter or Pro). Trials that were already
+running when this changed finish their 15 days.
 
 **When a term ends.** The restaurant drops to Starter rules at once —
 ordering stops — but the public menu stays readable for a **30-day grace
 period** (`PLAN_GRACE_DAYS`). QR codes are printed and glued to tables, so a
 lapsed card must not be a dinner-service outage. After grace, the menu goes
 dark until they pay or a project owner grants a plan from `/admin/plans`.
-
-**Trial length.** A restaurant row is created with a 14-day trial and the
-claim page resets it to 15 days from claiming. Quote 15.
 
 ## Features by plan
 
@@ -104,6 +143,9 @@ Three layers, from softest to hardest:
    - `create_service_request()` — call waiter / request bill
    - `restaurants_public.hide_branding` — the footer, computed in the view
 
+The plan and trial columns themselves cannot be written by an owner:
+`protect_restaurant_billing()` refuses it (`*_lock_billing_columns.sql`).
+
 All three read `restaurant_plan()`, which mirrors `effectivePlan()` in
 TypeScript: a Pro row past its expiry is Starter; a restaurant inside its
 trial is Pro whatever the column says. Keep the two in step.
@@ -121,7 +163,8 @@ A cap can always be raised as a gift; lowering one costs customers.
 ## Changing a price or a plan
 
 - **Price:** change `PLAN_PRICE_PAISE` in `src/lib/payments/razorpay.ts`
-  and `PLAN_PRICE_LABELS` in `src/lib/plans.ts`. `plans.test.ts` holds the
+  and `PLAN_PRICE_LABELS` in `src/lib/plans.ts`. Enterprise, extras and terms
+  are display text in the same file. `plans.test.ts` holds the
   two to each other, so forgetting one fails the build.
 - **What a plan includes:** `PLAN_INCLUDES` in `src/lib/plans.ts` feeds both
   the public pricing section and the upgrade page, so they cannot disagree.
