@@ -18,9 +18,10 @@ create trigger restaurants_protect_billing
   before insert or update on public.restaurants
   for each row execute function public.protect_restaurant_billing();
 
-insert into public.restaurants (id, owner_id, name, slug)
+-- The fixture defaults plan to 'pro'; start on 'starter' so upgrading is a change.
+insert into public.restaurants (id, owner_id, name, slug, plan)
 values ('99999999-9999-9999-9999-999999999999',
-        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Lock Test', 'lock-test');
+        'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Lock Test', 'lock-test', 'starter');
 
 set role authenticated;
 
