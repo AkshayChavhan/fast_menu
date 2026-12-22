@@ -3,7 +3,12 @@ import { Check, Mail, MessageCircle, Sparkles } from "lucide-react";
 
 import { getActiveContext } from "../lib";
 import {
+  canPublish,
+  DISH_LIMITS,
+  INCLUDED_STAFF_LOGINS,
   effectivePlan,
+  ENTERPRISE,
+  PRICING_EXTRAS,
   PLAN_INCLUDES,
   PLAN_LABELS,
   PLAN_PRICE_LABELS,
@@ -29,6 +34,8 @@ export default async function UpgradePage() {
   const { restaurant, email } = await getActiveContext();
   const plan = effectivePlan(restaurant);
   const isPro = plan === "pro";
+  // Never paid and no old trial running: there is no live menu yet.
+  const needsPlan = !restaurant.is_published && !canPublish(restaurant);
 
   const mailto = upgradeMailto(restaurant.name, restaurant.slug);
   const whatsapp = upgradeWhatsapp(restaurant.name);
@@ -39,16 +46,18 @@ export default async function UpgradePage() {
         <div className="flex items-center gap-2 text-brand-600">
           <Sparkles className="h-5 w-5" aria-hidden />
           <span className="text-xs font-semibold uppercase tracking-wide">
-            {PLAN_LABELS[plan]} plan
+            {needsPlan ? "No plan yet" : `${PLAN_LABELS[plan]} plan`}
           </span>
         </div>
         <h1 className="mt-1 text-2xl font-bold tracking-tight">
-          {isPro ? "You're on Pro" : "Upgrade to Pro"}
+          {isPro ? "You're on Pro" : needsPlan ? "Choose your plan" : "Upgrade to Pro"}
         </h1>
         <p className="text-sm text-neutral-500">
           {isPro
             ? "Everything below is switched on for your restaurant."
-            : "Your menu keeps working exactly as it does now. Pro adds the parts that run your floor."}
+            : needsPlan
+              ? "Publishing needs a plan. Pay online for Pro, or get in touch for Starter."
+              : "Your menu keeps working exactly as it does now. Pro adds the parts that run your floor."}
         </p>
       </div>
 
@@ -87,9 +96,28 @@ export default async function UpgradePage() {
         </section>
       </div>
 
+      <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+        <h2 className="text-sm font-semibold">
+          {ENTERPRISE.label} — {ENTERPRISE.priceLabel}/{PLAN_TERM_LABEL} (coming soon)
+        </h2>
+        <p className="mt-1 text-sm text-neutral-500">
+          Everything in Pro, including GPS Guard, with up to {DISH_LIMITS.enterprise} dishes and{" "}
+          {INCLUDED_STAFF_LOGINS.enterprise} staff logins, plus the owner.
+        </p>
+        <h2 className="mt-4 text-sm font-semibold">Extras</h2>
+        <dl className="mt-2 space-y-2 text-sm">
+          {PRICING_EXTRAS.map((extra) => (
+            <div key={extra.title}>
+              <dt className="font-medium">{extra.title}</dt>
+              <dd className="text-neutral-500">{extra.detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
       {isPro ? null : (
         <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-          <h2 className="text-sm font-semibold">Ready to upgrade?</h2>
+          <h2 className="text-sm font-semibold">{needsPlan ? "Ready to go live?" : "Ready to upgrade?"}</h2>
 
           {paymentsConfigured() ? (
             <div className="mt-3">

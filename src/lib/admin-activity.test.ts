@@ -339,7 +339,7 @@ describe("attentionItems", () => {
       });
     const [item] = attentionItems([never("pending")], NOW);
     expect(item.kind).toBe("trial_not_started");
-    expect(item.message).toBe("Signed up 7 days ago and never started the trial.");
+    expect(item.message).toBe("Signed up 7 days ago and has not picked a plan.");
     expect(kinds([never("denied")])).toEqual([]);
   });
 

@@ -13,10 +13,15 @@ import {
 import { Wordmark } from "@/components/Wordmark";
 import { SUPPORTED_LOCALES } from "@/lib/constants";
 import {
+  COMING_SOON,
+  ENTERPRISE,
   PLAN_INCLUDES,
   PLAN_LABELS,
   PLAN_PRICE_LABELS,
+  PLAN_TAGLINES,
   PLAN_TERM_LABEL,
+  PRICING_EXTRAS,
+  PRICING_TERMS,
   type Plan,
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
@@ -25,9 +30,6 @@ import { cn } from "@/lib/utils";
 // figure the product cannot back. The numbers below come from the same
 // constants the app enforces.
 const LANGUAGE_COUNT = SUPPORTED_LOCALES.length;
-// The free trial, in days. Set in the database: see the 15-day interval in
-// migrations/*_trial_claims.sql.
-const TRIAL_DAYS = 15;
 
 export default function LandingPage() {
   return (
@@ -131,7 +133,7 @@ function Hero() {
             href="/signup"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-500 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-brand-600/30 transition-all hover:bg-brand-600 hover:shadow-xl active:scale-[0.98]"
           >
-            Start your free trial
+            Get started
             <ArrowRight className="h-5 w-5" />
           </Link>
           <a
@@ -142,10 +144,9 @@ function Hero() {
           </a>
         </div>
 
-        <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 gap-6">
+        <dl className="mx-auto mt-10 grid max-w-xs grid-cols-2 gap-6">
           <Stat value={String(LANGUAGE_COUNT)} label="Languages" />
           <Stat value="0" label="Reprints" />
-          <Stat value={`${TRIAL_DAYS} days`} label="Free trial" />
         </dl>
       </div>
     </section>
@@ -324,19 +325,16 @@ function HowItWorks() {
 
 const TIERS: {
   plan: Plan;
-  tagline: string;
   // Shown above the list when the plan builds on the one before it.
   lead?: string;
   featured: boolean;
 }[] = [
   {
     plan: "starter",
-    tagline: "The QR menu, for a café or bar getting online.",
     featured: false,
   },
   {
     plan: "pro",
-    tagline: "For restaurants that take orders at the table.",
     lead: `Everything in ${PLAN_LABELS.starter}, plus:`,
     featured: true,
   },
@@ -347,11 +345,10 @@ function Pricing() {
     <section id="pricing" className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-28">
       <SectionHeading
         eyebrow="Simple pricing"
-        title="Two plans, billed by the year"
-        subtitle={`Try everything in ${PLAN_LABELS.pro} free for ${TRIAL_DAYS} days. No card needed to start.`}
+        title="Plans billed by the year"
       />
 
-      <div className="mx-auto mt-14 grid max-w-4xl items-start gap-6 lg:grid-cols-2">
+      <div className="mx-auto mt-14 grid max-w-5xl items-start gap-6 lg:grid-cols-3">
         {TIERS.map((tier) => (
           <div
             key={tier.plan}
@@ -372,7 +369,7 @@ function Pricing() {
               {PLAN_LABELS[tier.plan]}
             </h3>
             <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-              {tier.tagline}
+              {PLAN_TAGLINES[tier.plan]}
             </p>
 
             <div className="mt-5 flex items-baseline gap-1">
@@ -413,13 +410,86 @@ function Pricing() {
                   : "border border-neutral-300 bg-white text-neutral-800 hover:bg-neutral-50 dark:border-white/15 dark:bg-white/5 dark:text-neutral-100 dark:hover:bg-white/10",
               )}
             >
-              Start free trial
+              Get started
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
         ))}
+        <EnterpriseCard />
       </div>
+
+      <PricingDetails />
     </section>
+  );
+}
+
+function EnterpriseCard() {
+  return (
+    <div className="flex flex-col rounded-3xl border border-neutral-200 bg-white p-7 dark:border-white/10 dark:bg-white/[0.03]">
+      <h3 className="text-lg font-bold tracking-tight text-neutral-900 dark:text-white">
+        {ENTERPRISE.label}
+      </h3>
+      <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+        {ENTERPRISE.tagline}
+      </p>
+      <div className="mt-5 flex items-baseline gap-1">
+        <span className="text-4xl font-extrabold tracking-tight text-neutral-900 dark:text-white">
+          {ENTERPRISE.priceLabel}
+        </span>
+        <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400">
+          /{PLAN_TERM_LABEL}
+        </span>
+      </div>
+      <p className="mt-6 text-sm font-semibold text-neutral-900 dark:text-white">
+        Everything in {PLAN_LABELS.pro}, with:
+      </p>
+      <ul className="mt-3 space-y-3">
+        {ENTERPRISE.includes.map((feat) => (
+          <li key={feat} className="flex items-start gap-2.5 text-sm text-neutral-700 dark:text-neutral-300">
+            <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+            {feat}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-8 rounded-xl border border-dashed border-neutral-300 px-5 py-3 text-center text-sm font-semibold text-neutral-500 dark:border-white/15 dark:text-neutral-400">
+        Coming soon
+      </p>
+    </div>
+  );
+}
+
+function PricingDetails() {
+  const heading = "text-sm font-bold uppercase tracking-wide text-neutral-900 dark:text-white";
+  return (
+    <div className="mx-auto mt-14 grid max-w-5xl gap-10 border-t border-neutral-200 pt-10 md:grid-cols-3 dark:border-white/10">
+      <div>
+        <h4 className={heading}>Extras</h4>
+        <dl className="mt-4 space-y-4 text-sm">
+          {PRICING_EXTRAS.map((extra) => (
+            <div key={extra.title}>
+              <dt className="font-semibold text-neutral-800 dark:text-neutral-200">{extra.title}</dt>
+              <dd className="mt-0.5 text-neutral-600 dark:text-neutral-400">{extra.detail}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      <div>
+        <h4 className={heading}>Good to know</h4>
+        <ul className="mt-4 space-y-3 text-sm text-neutral-600 dark:text-neutral-400">
+          {PRICING_TERMS.map((term) => (
+            <li key={term}>{term}</li>
+          ))}
+        </ul>
+      </div>
+      <div>
+        <h4 className={heading}>Coming soon</h4>
+        <ul className="mt-4 space-y-3 text-sm text-neutral-600 dark:text-neutral-400">
+          {COMING_SOON.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
@@ -440,14 +510,13 @@ function CtaBanner() {
         </h2>
         <p className="relative mx-auto mt-4 max-w-xl text-base text-white/90 sm:text-lg">
           Launch your QR menu today — table tents, stickers and decals included.
-          No card required to start.
         </p>
         <div className="relative mt-8 flex justify-center">
           <Link
             href="/signup"
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-base font-semibold text-brand-600 shadow-lg transition-all hover:bg-neutral-50 active:scale-[0.98]"
           >
-            Start your free trial
+            Get started
             <ArrowRight className="h-5 w-5" />
           </Link>
         </div>

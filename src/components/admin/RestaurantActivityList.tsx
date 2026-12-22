@@ -46,7 +46,7 @@ function planLine(r: RestaurantView): string {
     case "dark":
       return `Ended ${istDate(r.endsAt)}`;
     case "not_started":
-      return r.trialStatus === "denied" ? "Trial refused" : "Trial not started";
+      return r.trialStatus === "denied" ? "Trial refused" : "No plan yet";
   }
 }
 

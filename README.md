@@ -30,13 +30,12 @@ Built with **Next.js 16 (App Router) · TypeScript · Tailwind CSS · Supabase**
 - **Roles & staff logins** — owner, manager, cashier, waiter and kitchen. One
   login page sends each role to its app; the dashboard shows each role only
   what it may use.
-- **One trial per hotel** — a 15-day trial claimed once with a verified mobile
-  number, GSTIN and name + pincode checks, and a platform-admin review queue
-  for look-alikes.
+- **Pay to publish** — no free trial: owners build the menu first and publish
+  once they have a plan.
 - **Operator dashboard** (`/admin`, platform admins only) — every restaurant
   with its plan, how far through setup it is and how many orders it took this
   week, a status for each (active, quiet, at risk, stalled setup, lapsed), and
-  a list of who needs a call today: trials about to end, lapsed plans still in
+  a list of who needs a call today: plans about to end, lapsed plans still in
   their grace period, failed payments. Orders are counted, never totalled.
 - **Sizes, variants & add-ons** — half / full plates, spice levels, extra
   toppings, defined per dish by the owner; the public menu shows "from" prices.
@@ -247,7 +246,8 @@ import safe: a non-owner is refused with `42501`, and a failure induced *after*
 the deletes have been applied rolls back completely, leaving the original menu
 intact.
 
-`supabase/tests/claim_trial.test.sql` covers the one-trial-per-hotel rules the
+The free trial has ended (`claim_trial()` can no longer be called), but
+`supabase/tests/claim_trial.test.sql` still covers the one-trial-per-hotel rules the
 same way: phone and GSTIN duplicates are refused, a look-alike name in the same
 pincode is parked for review, publishing is blocked until the trial is active,
 and only platform admins can approve or deny. `set_dish_modifiers.test.sql`
@@ -297,7 +297,7 @@ src/
     api/qr/               PNG QR-code endpoint
     waiter/               Waiter app: home, scan, order review, composer, tables, bills
     kitchen/              Kitchen ticket screen (tablet)
-    onboarding/claim/     One-time trial claim (phone OTP, GSTIN, pincode)
+    onboarding/claim/     Locked-account notice
     admin/                Platform-admin dashboard: who is active, who needs a call
     admin/plans/          Platform-admin control of each restaurant's plan
     admin/trials/         Platform-admin review of flagged trials

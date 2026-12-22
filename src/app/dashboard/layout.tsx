@@ -4,7 +4,7 @@ import Link from "next/link";
 import { AlertTriangle, Clock, LogOut } from "lucide-react";
 import { getActiveContext } from "./lib";
 import { homeFor, ROLE_LABELS } from "@/lib/permissions";
-import { effectivePlan, graceEndsAt, PLAN_LABELS } from "@/lib/plans";
+import { canPublish, effectivePlan, graceEndsAt, PLAN_LABELS } from "@/lib/plans";
 import { SidebarNav } from "@/components/dashboard/SidebarNav";
 import { MobileNav } from "@/components/dashboard/MobileNav";
 import { getAdminRole } from "@/app/admin/lib";
@@ -88,6 +88,16 @@ export default async function DashboardLayout({
           <Link href="/dashboard/upgrade" className="underline">
             Renew
           </Link>
+        </div>
+      ) : null}
+
+      {!graceUntil && !restaurant.is_published && !canPublish(restaurant) ? (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+          Build your menu now. To publish it,{" "}
+          <Link href="/dashboard/upgrade" className="underline">
+            choose a plan
+          </Link>
+          .
         </div>
       ) : null}
 

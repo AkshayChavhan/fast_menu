@@ -295,7 +295,7 @@ export const ATTENTION_LABELS: Record<AttentionKind, string> = {
   no_orders: "No orders",
   trial_review: "Trial review",
   not_published: "Not published",
-  trial_not_started: "Trial not started",
+  trial_not_started: "No plan yet",
 };
 
 export interface AttentionItem {
@@ -406,7 +406,7 @@ function attentionFor(row: ActivityRow, now: Date): Ranked[] {
     if (life === "not_started" && row.trial_status === "pending") {
       add(
         "trial_not_started",
-        `Signed up ${plural(age, "day")} ago and never started the trial.`,
+        `Signed up ${plural(age, "day")} ago and has not picked a plan.`,
         -age,
       );
     } else if (!row.is_published && (life === "trial" || life === "starter" || life === "pro")) {
