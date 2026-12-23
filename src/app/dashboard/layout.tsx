@@ -1,3 +1,4 @@
+import { SiteThemeToggle } from "@/components/SiteThemeToggle";
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
@@ -31,7 +32,7 @@ export default async function DashboardLayout({
   if (home !== "/dashboard") redirect(home);
 
   return (
-    <div className="min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+    <div className="app min-h-screen bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
       {/* Topbar */}
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-neutral-200 bg-white/90 px-4 backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/90">
         <MobileNav restaurantName={restaurant.name} role={role} plan={plan} adminRole={adminRole} />
@@ -63,6 +64,7 @@ export default async function DashboardLayout({
             {email ? `${email} · ` : null}
             {ROLE_LABELS[role]}
           </span>
+          <SiteThemeToggle />
           <form action="/auth/signout" method="post">
             <button
               type="submit"

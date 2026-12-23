@@ -1,28 +1,30 @@
+import { SiteThemeToggle } from "@/components/SiteThemeToggle";
 import Link from "next/link";
-import { UtensilsCrossed } from "lucide-react";
 
-// Minimal centered shell for the auth screens (login / signup).
+import { DishPhoto } from "@/components/site/DishPhoto";
+import { BITES, SOUPS } from "@/components/site/visuals";
+import "../(site)/site.css";
+
+const FLOATING = [SOUPS[0], SOUPS[2], BITES[0], BITES[2]];
+
+// Login and signup, in the same look as the public site.
 export default function AuthLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-neutral-50 px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex justify-center">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xl font-bold tracking-tight text-neutral-900"
-          >
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-500 text-white">
-              <UtensilsCrossed className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <span>
-              fast<span className="text-brand-600">_menu</span>
-            </span>
-          </Link>
-        </div>
-        {children}
+    <div className="site auth">
+      <div className="orbit" aria-hidden="true">
+        {FLOATING.map((d) => (
+          <DishPhoto key={d.name} src={d.photo} size={132} />
+        ))}
       </div>
-    </main>
+      <SiteThemeToggle />
+      <main className="auth-main">
+        <Link href="/" className="logo" aria-label="fast_menu home">
+          fast_menu
+        </Link>
+        <div className="auth-card">{children}</div>
+      </main>
+    </div>
   );
 }

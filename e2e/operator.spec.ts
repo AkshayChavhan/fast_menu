@@ -121,8 +121,8 @@ test("the owner sees one restaurant read-only, with staff and menu", async ({ pa
   await expect(page.getByText("Filter Coffee")).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Menu \(2 dishes\)/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Payments/ })).toBeVisible();
-  // Nothing here changes anything.
-  await expect(page.getByRole("button")).toHaveCount(0);
+  // Nothing here changes anything. The light/dark button sits outside <main>.
+  await expect(page.getByRole("main").getByRole("button")).toHaveCount(0);
 });
 
 test("the owner adds an admin, sees it audited, and removes them", async ({ page }) => {
