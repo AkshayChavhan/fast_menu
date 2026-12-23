@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 
 import { Banner, Closing, Section, Split, Steps, Ticks } from "@/components/site/blocks";
+import { pageMetadata } from "@/lib/seo";
 import { OrderCode } from "@/components/site/visuals";
 
-export const metadata: Metadata = { title: "Table ordering — fast_menu" };
+export const metadata: Metadata = pageMetadata(
+  "/table-ordering",
+  "QR table ordering for restaurants | fast_menu",
+  "Guests order from their phone, a waiter confirms, the kitchen cooks and the counter settles one bill per table. No app to install.",
+);
 
 export default function TableOrderingPage() {
   return (

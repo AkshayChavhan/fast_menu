@@ -2,9 +2,14 @@ import type { Metadata } from "next";
 
 import { DishPhoto } from "@/components/site/DishPhoto";
 import { Banner, Closing, Section, Split, Ticks } from "@/components/site/blocks";
+import { pageMetadata } from "@/lib/seo";
 import { BITES, PhoneMenu, SOUPS } from "@/components/site/visuals";
 
-export const metadata: Metadata = { title: "Guest menu — fast_menu" };
+export const metadata: Metadata = pageMetadata(
+  "/guest-menu",
+  "The guest menu: scan and browse, no app | fast_menu",
+  "What your guest sees after scanning: search, a vegetarian filter, categories and dish photos, opened straight in the phone browser.",
+);
 
 export default function GuestMenuPage() {
   return (

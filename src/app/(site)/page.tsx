@@ -1,17 +1,48 @@
+import type { Metadata } from "next";
+
+import { JsonLd } from "@/components/JsonLd";
 import { DishPhoto } from "@/components/site/DishPhoto";
 import { Actions, Cards, Closing, Section, Split, Steps } from "@/components/site/blocks";
 import { Plans, PricingDetails } from "@/components/site/Pricing";
 import { BITES, PhoneMenu, SOUPS } from "@/components/site/visuals";
 import { SUPPORTED_LOCALES } from "@/lib/constants";
+import { PLANS, PLAN_LABELS, PLAN_PRICE_LABELS } from "@/lib/plans";
+import { OG_IMAGE, SITE_NAME, SITE_URL, pageMetadata } from "@/lib/seo";
 
 // The figures and prices below come from the same constants the app uses.
 const LANGUAGE_COUNT = SUPPORTED_LOCALES.length;
 
 const FLOATING = [SOUPS[1], BITES[0], BITES[2], BITES[3]];
 
+export const metadata: Metadata = pageMetadata(
+  "/",
+  "QR menu and table ordering for restaurants | fast_menu",
+  "QR code menus and table ordering for restaurants, cafés, bars and hotels. Change prices from your phone, mark dishes sold out and never reprint.",
+);
+
+// Only the plans on sale today; prices come from the same list the page shows.
+const STRUCTURED_DATA = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: SITE_NAME,
+  url: SITE_URL,
+  image: `${SITE_URL}${OG_IMAGE.url}`,
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  description: metadata.description,
+  offers: PLANS.map((plan) => ({
+    "@type": "Offer",
+    name: PLAN_LABELS[plan],
+    price: PLAN_PRICE_LABELS[plan].replace(/\D/g, ""),
+    priceCurrency: "INR",
+  })),
+  publisher: { "@type": "Organization", name: "Make Me Online", url: "https://makemeonline.in" },
+};
+
 export default function LandingPage() {
   return (
     <>
+      <JsonLd data={STRUCTURED_DATA} />
       <section className="hero">
         <div className="hero-copy">
           <h1>

@@ -16,7 +16,10 @@ import { DocumentLocale } from "@/components/menu/DocumentLocale";
 import { CartProvider } from "@/components/ordering/CartProvider";
 import { CartBar } from "@/components/ordering/CartBar";
 import { ServiceButtons } from "@/components/ordering/ServiceButtons";
-import type { OrderingInfo } from "@/components/menu/types";
+import type { CategoryView, OrderingInfo } from "@/components/menu/types";
+import { JsonLd } from "@/components/JsonLd";
+import { SITE_URL } from "@/lib/seo";
+import { publicMenuPath } from "@/lib/paths";
 
 // This page reads ?t= and ?lang=, so it renders per request; what it reads
 // is cached (lib/menu-cache): the restaurant and its menu come from one
@@ -85,7 +88,8 @@ export async function generateMetadata({
 
   const { restaurant } = menu;
   const locale = restaurant.default_locale;
-  const title = restaurant.name;
+  const title = `${restaurant.name} | Menu`;
+  const path = publicMenuPath(restaurant.slug);
   const description =
     restaurant.description ??
     `View the menu at ${restaurant.name}. Browse dishes, allergens & more.`;
@@ -93,7 +97,10 @@ export async function generateMetadata({
   return {
     title,
     description,
+    // One address for every table code and language of this menu.
+    alternates: { canonical: path },
     openGraph: {
+      url: path,
       title,
       description,
       type: "website",
@@ -105,6 +112,36 @@ export async function generateMetadata({
       title,
       description,
       images: restaurant.logo_url ? [restaurant.logo_url] : undefined,
+    },
+  };
+}
+
+// The restaurant and its menu as schema.org data. A dish priced by size shows
+// "from", so it carries no single price.
+function menuStructuredData(restaurant: PublicRestaurant, categories: CategoryView[]) {
+  const url = `${SITE_URL}${publicMenuPath(restaurant.slug)}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    name: restaurant.name,
+    url,
+    description: restaurant.description ?? undefined,
+    image: restaurant.logo_url ?? undefined,
+    hasMenu: {
+      "@type": "Menu",
+      url,
+      hasMenuSection: categories.map((category) => ({
+        "@type": "MenuSection",
+        name: category.name,
+        hasMenuItem: category.dishes.map((dish) => ({
+          "@type": "MenuItem",
+          name: dish.name,
+          description: dish.description ?? undefined,
+          offers: dish.priceLabel.startsWith("from ")
+            ? undefined
+            : { "@type": "Offer", price: (dish.priceCents / 100).toFixed(2), priceCurrency: restaurant.currency },
+        })),
+      })),
     },
   };
 }
@@ -180,6 +217,8 @@ export default async function PublicMenuPage({
           </div>
         }
       />
+
+      <JsonLd data={menuStructuredData(restaurant, categories)} />
 
       {ordering?.paused ? (
         <div className="mx-auto max-w-5xl px-4 pt-4">
