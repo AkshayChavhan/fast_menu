@@ -123,3 +123,71 @@ input[type="password"]::-ms-clear {
     animation-delay: 0s !important;
   }
 }
+
+/* The signed-in screens (dashboard, admin, waiter, kitchen, onboarding): the
+   public site's "Zero gravity" colours. A page opts in with the class "app";
+   :root:has() also covers menus that open outside the page's own tree. */
+@media screen {
+  :root:not(.site-light):has(.app) {
+    --neutral-50: 248 246 255;
+    --neutral-100: 239 234 255;
+    --neutral-200: 226 217 247;
+    --neutral-300: 203 187 240;
+    --neutral-400: 177 162 218;
+    --neutral-500: 150 134 194;
+    --neutral-600: 96 76 148;
+    --neutral-700: 72 53 120;
+    --neutral-800: 50 35 90;
+    --neutral-900: 27 16 54;
+    --neutral-950: 13 6 32;
+    --background: #0d0620;
+    --foreground: #ffffff;
+    color-scheme: dark;
+  }
+  :root:has(.app) body {
+    font-family: var(--font-outfit), system-ui, sans-serif;
+  }
+  .app,
+  .app main.min-h-screen {
+    min-height: 100dvh;
+    background-image:
+      radial-gradient(circle at 90% 0%, #6a35c740, transparent 32rem),
+      radial-gradient(circle at 0% 45%, #6a35c730, transparent 36rem);
+    background-attachment: fixed;
+  }
+}
+
+/* The same screens with light picked: Tailwind's light styles, tinted. */
+@media screen {
+  :root.site-light:has(.app) {
+    --neutral-50: 248 246 255;
+    --neutral-100: 240 236 252;
+    --neutral-200: 226 220 242;
+    --background: #f8f6ff;
+    --foreground: #171127;
+    color-scheme: light;
+  }
+  /* The kitchen screen is written dark only, so light turns its greys over
+     and darkens its pale warning colours. */
+  :root.site-light:has(.kitchen) .kitchen {
+    --neutral-50: 23 17 39;
+    --neutral-100: 23 17 39;
+    --neutral-200: 41 33 64;
+    --neutral-300: 64 55 90;
+    --neutral-400: 88 79 114;
+    --neutral-500: 115 115 115;
+    --neutral-600: 163 155 186;
+    --neutral-700: 214 207 232;
+    --neutral-800: 232 227 244;
+    --neutral-900: 255 255 255;
+    --neutral-950: 248 246 255;
+  }
+  :root.site-light .kitchen :is(.text-amber-100, .text-amber-200, .text-amber-300) { color: #92400e; }
+  :root.site-light .kitchen :is(.text-red-200, .text-red-400) { color: #b91c1c; }
+  :root.site-light .kitchen .text-green-100 { color: #14532d; }
+  :root.site-light .kitchen .text-brand-400 { color: #c2410c; }
+  :root.site-light .kitchen [class*="bg-neutral-"].text-white { color: #171127; }
+  :root.site-light .kitchen :is([class~="bg-amber-900/60"], [class~="bg-amber-950/50"], [class~="bg-brand-950/60"]) { background-color: #fdecc8; }
+  :root.site-light .kitchen [class~="bg-green-900/60"] { background-color: #d1fadf; }
+  :root.site-light .kitchen [class~="bg-red-950/60"] { background-color: #fde2e2; }
+}

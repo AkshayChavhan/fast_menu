@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 
-import LandingPage from "@/app/page";
+import LandingPage from "@/app/(site)/page";
 import { SUPPORTED_LOCALES } from "@/lib/constants";
 import {
   COMING_SOON,
@@ -14,8 +14,8 @@ import {
 
 afterEach(cleanup);
 
-// The public page shows only what is true of the product: no demo restaurant,
-// no mock menu, no invented figures, and the prices that are charged.
+// The public page shows only what is true of the product: no demo restaurant to
+// visit, no invented figures, and the prices that are charged.
 describe("landing page", () => {
   it("links nowhere near a demo restaurant", () => {
     render(<LandingPage />);
@@ -66,7 +66,7 @@ describe("landing page", () => {
   it("states the real number of languages and offers no free trial", () => {
     const { container } = render(<LandingPage />);
     const text = container.textContent ?? "";
-    expect(text).toContain(`${SUPPORTED_LOCALES.length}Languages`);
+    expect(text).toContain(`${SUPPORTED_LOCALES.length} languages`);
     expect(text).not.toMatch(/trial|no card/i);
     expect(text).not.toMatch(/\d+\+/);
   });

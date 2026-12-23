@@ -1,3 +1,4 @@
+import { SiteThemeToggle } from "@/components/SiteThemeToggle";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { LogOut } from "lucide-react";
@@ -21,7 +22,7 @@ export default async function WaiterLayout({
   const { restaurant, role } = await requireContext("orders:serve");
 
   return (
-    <div className="flex min-h-dvh flex-col bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+    <div className="app flex min-h-dvh flex-col bg-neutral-50 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-neutral-200 bg-white/90 px-4 backdrop-blur dark:border-neutral-800 dark:bg-neutral-900/90">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold" title={restaurant.name}>
@@ -30,6 +31,7 @@ export default async function WaiterLayout({
           <p className="text-[11px] text-neutral-500">{ROLE_LABELS[role]}</p>
         </div>
         <PushToggle />
+        <SiteThemeToggle />
         <form action="/auth/signout" method="post">
           <button
             type="submit"

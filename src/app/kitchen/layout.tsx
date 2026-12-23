@@ -1,3 +1,4 @@
+import { SiteThemeToggle } from "@/components/SiteThemeToggle";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { ChefHat, LogOut } from "lucide-react";
@@ -17,12 +18,13 @@ export default async function KitchenLayout({
   const { restaurant } = await requireContext("kitchen:view");
 
   return (
-    <div className="flex min-h-dvh flex-col bg-neutral-950 text-neutral-100">
+    <div className="app kitchen flex min-h-dvh flex-col bg-neutral-950 text-neutral-100">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-neutral-800 bg-neutral-900/95 px-4 backdrop-blur">
         <ChefHat className="h-5 w-5 text-brand-400" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-base font-semibold">
           {restaurant.name} · Kitchen
         </p>
+        <SiteThemeToggle />
         <form action="/auth/signout" method="post">
           <button
             type="submit"
