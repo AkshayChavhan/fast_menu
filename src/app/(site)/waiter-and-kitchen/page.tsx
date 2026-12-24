@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
 
 import { Banner, Cards, Closing, Section, Split, Ticks } from "@/components/site/blocks";
+import { pageMetadata } from "@/lib/seo";
 import { TablesPhone, Ticket } from "@/components/site/visuals";
 
-export const metadata: Metadata = { title: "Waiter and kitchen — fast_menu" };
+export const metadata: Metadata = pageMetadata(
+  "/waiter-and-kitchen",
+  "Waiter app and kitchen screen for restaurants | fast_menu",
+  "Waiters scan and approve orders on their phone, the kitchen tracks each dish on a tablet, and everyone sees the same tables.",
+);
 
 export default function WaiterAndKitchenPage() {
   return (

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Outfit } from "next/font/google";
 import "./globals.css";
+import { SITE_URL } from "@/lib/seo";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
@@ -19,6 +20,7 @@ const outfit = Outfit({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "fast_menu — QR Digital Menus for Hospitality",
   description:
     "Mobile-first QR menus for hotels, restaurants, cafés & bars. Photos, allergens, instant edits, upsell pairings and multi-language — no reprints.",

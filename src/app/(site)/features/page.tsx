@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 
 import { Banner, Cards, Closing, Section } from "@/components/site/blocks";
+import { pageMetadata } from "@/lib/seo";
 import { LiveDemo } from "@/components/site/LiveDemo";
 import { SUPPORTED_LOCALES } from "@/lib/constants";
 
-export const metadata: Metadata = { title: "Features — fast_menu" };
+export const metadata: Metadata = pageMetadata(
+  "/features",
+  "QR menu features: photos, allergens, languages | fast_menu",
+  "Photos, sizes and add-ons, allergen and diet tags, a sold-out switch, timed menus and many languages, all on one QR menu you edit from your phone.",
+);
 
 export default function FeaturesPage() {
   return (

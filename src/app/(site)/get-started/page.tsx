@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 
 import { Banner, Cards, Closing, Section, Steps } from "@/components/site/blocks";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { title: "How to start — fast_menu" };
+export const metadata: Metadata = pageMetadata(
+  "/get-started",
+  "How to set up a QR menu for your restaurant | fast_menu",
+  "Sign up, add or import your menu, publish it and print your QR codes. The steps and the questions owners ask before starting.",
+);
 
 export default function GetStartedPage() {
   return (
